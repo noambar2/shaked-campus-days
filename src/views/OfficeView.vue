@@ -1,23 +1,27 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { ACTIVE_YEAR, flash, partInsts, state, openSpecial, deleteSpecial } from '@/store'
-import { full } from '@/lib/dates'
-import { exportPlacement } from '@/lib/exportExcel'
+import { ACTIVE_YEAR, flash, partInsts, state, openSpecial } from '@/store'
+import { shortDate } from '@/lib/dates'
 import Icon from '@/components/Icon.vue'
 import StudentsTab from '@/tabs/StudentsTab.vue'
 import DatesTab from '@/tabs/DatesTab.vue'
 import InstsTab from '@/tabs/InstsTab.vue'
+import HoverTip from '@/components/HoverTip.vue'
 import PlacementTab from '@/tabs/PlacementTab.vue'
 import RunPanel from '@/components/RunPanel.vue'
 import PlacementEntry from '@/components/PlacementEntry.vue'
+import PlacementSummary from '@/components/PlacementSummary.vue'
 import type { OfficeTab } from '@/store'
 
 const yearOpen = ref(false)
 const years = ['תשפ״ז', 'תשפ״ו', 'תשפ״ה']
 const lq = ref('')
 const fOpen = ref(false)
-const filters = ref({ inst: '', cls: '', st: '' })
-const fCount = computed(() => (filters.value.inst ? 1 : 0) + (filters.value.cls ? 1 : 0) + (filters.value.st ? 1 : 0))
+const filters = ref({ inst: [] as string[], cls: [] as string[], gender: [] as string[], st: [] as string[] })
+const dateFilters = ref({ inst: [] as string[], st: [] as string[], upd: [] as string[] })
+const instFilters = ref({ st: [] as string[], note: [] as string[] })
+const activeFilters = computed(() => (state.tab === 'dates' ? dateFilters.value : state.tab === 'insts' ? instFilters.value : state.tab === 'placement' ? (state.plView === 'inst' ? state.plInstFilters : state.plView === 'date' ? state.plDateFilters : state.plFilters) : filters.value))
+const fCount = computed(() => Object.values(activeFilters.value).filter(values => values.length).length)
 
 const go = (t: OfficeTab) => { state.tab = t; lq.value = '' }
 // placement is its own area: remember which tab to return to
@@ -30,9 +34,9 @@ const pie = computed(() => {
   const p = partInsts.value
   const tot = p.length || 1
   const rows = [
-    { label: 'סיים', n: p.filter(i => i.status === 'done').length, color: '#69C600' },
-    { label: 'בתהליך', n: p.filter(i => i.status === 'progress').length, color: '#5D87FF' },
-    { label: 'לא התחיל', n: p.filter(i => i.status === 'none').length, color: '#FF1D47' },
+    { label: 'סיים', n: p.filter(i => i.status === 'done').length, color: '#52BE72' },
+    { label: 'בתהליך', n: p.filter(i => i.status === 'progress').length, color: '#6F96FF' },
+    { label: 'לא התחיל', n: p.filter(i => i.status === 'none').length, color: '#FF6482' },
   ]
   let acc = 0
   const segs = rows.filter(r => r.n > 0).map(r => {
@@ -45,17 +49,15 @@ const pie = computed(() => {
 })
 
 const specialsSorted = computed(() => state.specials.slice().sort((a, b) => (a.d < b.d ? -1 : 1)))
-const editSpecial = (d: string) => openSpecial(d)
-const delSpecial = deleteSpecial
 
 const hasConflicts = computed(() => partInsts.value.some(i => [...i.dates.bog, ...i.dates.tz].some(x => state.specials.some(s => s.d === x.d && s.quota === 0))))
 const searchPh = computed(() => state.tab === 'students' ? 'חיפוש לפי שם, ת״ז, טלפון או מוסד…' : state.tab === 'placement' ? 'חיפוש לפי מוסד, שם תלמיד או ת״ז…' : 'חיפוש לפי שם מוסד או סמל…')
 
+const tabRef = ref<{ exportData: () => boolean } | null>(null)
 const doExport = () => {
-  if (state.tab !== 'placement') return flash('ייצוא לאקסל זמין כרגע בלשונית השיבוץ')
-  if (!state.placement) return flash('יש להריץ את השיבוץ לפני הייצוא')
-  exportPlacement(state.placement, state.insts)
-  flash('קובץ האקסל ירד למחשב')
+  if (state.tab === 'placement' && !state.placement) return flash('יש להריץ את השיבוץ לפני הייצוא')
+  const filtered = tabRef.value?.exportData()
+  flash(filtered ? 'קובץ האקסל ירד מסונן — רק מה שמוצג כרגע במסך' : 'קובץ האקסל ירד למחשב')
 }
 </script>
 
@@ -115,10 +117,17 @@ const doExport = () => {
 
         <section class="card" aria-labelledby="par-t">
           <div class="card-h"><h2 id="par-t" class="card-t">פרמטרים</h2></div>
-          <div style="padding: 18px 24px 22px; display: flex; flex-direction: column; gap: 6px">
-            <label class="lbl" for="quota-in">מכסה יומית ברירת מחדל (תלמידים)</label>
-            <input id="quota-in" class="input num" type="number" min="1" :value="state.quota" @change="state.quota = parseInt(($event.target as HTMLInputElement).value, 10) || 0" />
-            <span style="font-size: 12.5px; color: #6D6E8D">חלה על כל יום שאינו מוגדר כתאריך מיוחד</span>
+          <div style="padding: 18px 24px 22px; display: flex; flex-direction: column; gap: 8px">
+            <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+              <div class="field">
+                <span class="lbl-row"><label class="lbl" for="quota-in">מכסה יומית</label><HoverTip text="מספר התלמידים המרבי ביום. חלה על כל יום שאינו תאריך מיוחד."><span class="info-tip" tabindex="0" aria-label="הסבר על המכסה היומית"><Icon name="info" :size="14" :sw="2" /></span></HoverTip></span>
+                <input id="quota-in" class="input num" type="number" min="1" :value="state.quota" @change="state.quota = parseInt(($event.target as HTMLInputElement).value, 10) || 0" />
+              </div>
+              <div class="field">
+                <span class="lbl-row"><label class="lbl" for="over-in">חריגה מותרת (%)</label><HoverTip text="השיבוץ רשאי לחרוג מהמכסה עד האחוז הזה, רק כדי לא לפצל קבוצה של מוסד. לא חל על תאריכים מיוחדים."><span class="info-tip" tabindex="0" aria-label="הסבר על החריגה המותרת"><Icon name="info" :size="14" :sw="2" /></span></HoverTip></span>
+                <input id="over-in" class="input num" type="number" min="0" max="50" :value="state.overPct" @change="state.overPct = Math.max(0, parseInt(($event.target as HTMLInputElement).value, 10) || 0)" />
+              </div>
+            </div>
           </div>
         </section>
 
@@ -131,14 +140,15 @@ const doExport = () => {
             </span>
           </div>
           <div class="fill-body scroll">
-          <div class="tbl-head cols-sp" style="padding: 0 20px"><span>תאריך</span><span>תיאור</span><span>מכסה</span><span class="sr-only">פעולות</span></div>
+          <div class="tbl-head cols-sp" style="padding: 0 20px"><span>תאריך</span><span>תיאור</span><span>מכסה</span></div>
           <div v-for="sp in specialsSorted" :key="sp.d" class="tbl-row cols-sp" style="padding: 6px 20px; min-height: 52px">
-            <span class="num">{{ full(sp.d) }}</span>
+            <span class="num">{{ shortDate(sp.d) }}</span>
             <span class="ell" :title="sp.desc">{{ sp.desc }}</span>
-            <span><span :class="sp.quota === 0 ? 'chip chip-none' : 'chip chip-yellow'">{{ sp.quota === 0 ? 'חסום' : sp.quota }}</span></span>
-            <span style="display: flex; justify-content: flex-end">
-              <button class="icon-btn" aria-label="עריכת תאריך מיוחד" @click="editSpecial(sp.d)"><Icon name="edit" :size="17" /></button>
-              <button class="icon-btn is-danger" aria-label="מחיקת תאריך מיוחד" @click="delSpecial(sp.d)"><Icon name="trash" :size="17" /></button>
+            <span>
+              <HoverTip v-if="sp.quota === 0" text="יום חסום">
+                <span class="chip chip-none" tabindex="0" aria-label="יום חסום" style="padding: 0 8px"><Icon name="ban" :size="15" :sw="2.2" /></span>
+              </HoverTip>
+              <span v-else class="chip chip-yellow">{{ sp.quota }}</span>
             </span>
           </div>
           <div v-if="!specialsSorted.length" style="padding: 24px; text-align: center; font-size: 14px; color: #6D6E8D; border-top: 1px solid #EAEDEF">לא הוגדרו תאריכים מיוחדים</div>
@@ -148,13 +158,14 @@ const doExport = () => {
 
       <!-- main column -->
       <section class="l-main">
+        <PlacementSummary v-if="state.tab === 'placement'" @open-filters="fOpen = true" />
         <div class="toolbar">
           <button v-if="state.tab === 'placement'" class="tool-btn" @click="go(backTab)"><Icon name="right" :size="18" :sw="2.2" />חזרה לנתוני הרישום</button>
           <div class="search">
             <Icon name="search" :size="18" :sw="2" />
             <input v-model="lq" type="search" aria-label="חיפוש" :placeholder="searchPh" />
           </div>
-          <button v-if="state.tab === 'students'" :class="'tool-btn' + (fOpen || fCount ? ' is-on' : '')" :aria-expanded="fOpen" @click="fOpen = !fOpen">
+          <button v-if="state.tab !== 'placement' || state.placement" :class="'tool-btn' + (fOpen || fCount ? ' is-on' : '')" :aria-expanded="fOpen" @click="fOpen = !fOpen">
             <Icon name="filter" />סינון<span v-if="fCount" class="f-badge">{{ fCount }}</span>
           </button>
           <button class="tool-btn" aria-label="ייצוא לאקסל" title="ייצוא לאקסל" @click="doExport"><Icon name="download" :size="20" /></button>
@@ -165,10 +176,10 @@ const doExport = () => {
           </div>
         </div>
 
-        <StudentsTab v-if="state.tab === 'students'" :q="lq" :f-open="fOpen" :filters="filters" @clear="filters = { inst: '', cls: '', st: '' }" />
-        <DatesTab v-else-if="state.tab === 'dates'" :q="lq" />
-        <InstsTab v-else-if="state.tab === 'insts'" :q="lq" />
-        <PlacementTab v-else :q="lq" />
+        <StudentsTab v-if="state.tab === 'students'" ref="tabRef" :q="lq" :f-open="fOpen" :filters="filters" @clear="filters = { inst: [], cls: [], gender: [], st: [] }" />
+        <DatesTab v-else-if="state.tab === 'dates'" ref="tabRef" :q="lq" :f-open="fOpen" :filters="dateFilters" @clear="dateFilters = { inst: [], st: [], upd: [] }" />
+        <InstsTab v-else-if="state.tab === 'insts'" ref="tabRef" :q="lq" :f-open="fOpen" :filters="instFilters" @clear="instFilters = { st: [], note: [] }" />
+        <PlacementTab v-else ref="tabRef" :q="lq" :f-open="fOpen" @open-filters="fOpen = true" />
       </section>
     </div>
   </div>

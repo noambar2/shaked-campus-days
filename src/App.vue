@@ -9,6 +9,8 @@ import DatesModal from '@/modals/DatesModal.vue'
 import SpecialModal from '@/modals/SpecialModal.vue'
 import NoteModal from '@/modals/NoteModal.vue'
 import SpecialsModal from '@/modals/SpecialsModal.vue'
+import AddInstsModal from '@/modals/AddInstsModal.vue'
+import CopyYearModal from '@/modals/CopyYearModal.vue'
 
 const setRole = (r: 'office' | 'school', schoolId?: string) => {
   state.role = r
@@ -60,6 +62,8 @@ const isSchool = (id: string) => state.role === 'school' && state.schoolId === i
     <SpecialModal v-if="state.modal?.type === 'special'" />
     <NoteModal v-if="state.modal?.type === 'note'" />
     <SpecialsModal v-if="state.modal?.type === 'specials'" />
+    <AddInstsModal v-if="state.modal?.type === 'addInsts'" />
+    <CopyYearModal v-if="state.modal?.type === 'copyYear'" />
 
     <div v-if="state.toast" class="toast" role="status"><Icon name="check" :size="18" :sw="2.6" style="color: #69C600" />{{ state.toast }}</div>
   </div>

@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { state } from '@/store'
-import { dayLabel, full } from '@/lib/dates'
+import { dayLabel, full, officeTip } from '@/lib/dates'
+import HoverTip from '@/components/HoverTip.vue'
 
-const props = defineProps<{ d: string; by?: 'school' | 'office'; showBy?: boolean; removable?: boolean }>()
+const props = defineProps<{ d: string; by?: 'school' | 'office'; from?: string; showBy?: boolean; removable?: boolean; hoverTip?: boolean }>()
 defineEmits<{ remove: [] }>()
 
 const info = computed(() => {
@@ -13,12 +14,19 @@ const info = computed(() => {
   let title = full(props.d)
   if (blocked) title += ' · חסום: ' + sp!.desc
   else if (sp) title += ' · מכסה מוגבלת (' + sp.quota + '): ' + sp.desc
-  if (isL) title += ' · נערך ע״י האוניברסיטה'
+  if (isL) title += ' · ' + officeTip({ from: props.from })
   return { blocked, isL: isL && !blocked, title, cls: 'date-chip' + (blocked ? ' is-blocked' : isL ? ' is-office' : '') }
 })
 </script>
 <template>
-  <span :class="info.cls" :title="info.title">
+  <HoverTip v-if="hoverTip" :text="info.title">
+    <span :class="info.cls" tabindex="0">
+      <svg v-if="info.blocked" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-label="חסום"><path d="M12 3l10 18H2z" /></svg>
+      <svg v-if="info.isL" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-label="נערך ע״י האוניברסיטה"><path d="M4 20h4L19 9l-4-4L4 16z" /></svg>
+      {{ dayLabel(d) }}
+    </span>
+  </HoverTip>
+  <span v-else :class="info.cls" :title="info.title">
     <svg v-if="info.blocked" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-label="חסום"><path d="M12 3l10 18H2z" /></svg>
     <svg v-if="info.isL" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-label="נערך ע״י האוניברסיטה"><path d="M4 20h4L19 9l-4-4L4 16z" /></svg>
     {{ dayLabel(d) }}

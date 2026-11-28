@@ -57,7 +57,7 @@ const rows = computed(() => {
     return true
   })
 })
-const dqTitle = (r: Student) => r.dq ? 'נפסל ע״י ' + r.dq.byName + ' ב-' + r.dq.at + ' · סיבה: ' + r.dq.reason + (r.dq.note ? ' — ' + r.dq.note : '') : ''
+const dqTitle = (r: Student) => r.dq ? 'הוצא מהזכאות ע״י ' + r.dq.byName + ' ב-' + r.dq.at + ' · סיבה: ' + r.dq.reason + (r.dq.note ? ' — ' + r.dq.note : '') : ''
 const savedMsg = (m: string) => flash(sent.value ? m + ' ונשלחו לאוניברסיטה' : m)
 const touch = () => { if (sent.value) inst.value.upd = { by: 'school', at: today() } }
 
@@ -236,7 +236,7 @@ const requestChange = () => flash('בקשת שינוי התאריך נשלחה �
         </div>
         <div v-if="dqN" class="banner banner-office" role="status" style="flex: 1 1 0; min-width: 0">
           <Icon name="building" :size="20" :sw="1.9" style="color: #AF52DE; flex-shrink: 0; margin-top: 1px" />
-          <span style="flex: 1">{{ dqN === 1 ? 'תלמיד אחד נפסל' : dqN + ' תלמידים נפסלו' }} ע״י האוניברסיטה. תלמיד שנפסל לא יוזמן לקמפוס ולא ניתן לערוך אותו. לבירור יש לפנות לאוניברסיטה.</span>
+          <span style="flex: 1">{{ dqN === 1 ? 'תלמיד אחד הוצא מהזכאות' : dqN + ' תלמידים הוצאו מהזכאות' }} ע״י האוניברסיטה. תלמיד שהוצא מהזכאות לא יוזמן לקמפוס ולא ניתן לערוך אותו. לבירור יש לפנות לאוניברסיטה.</span>
         </div>
       </div>
       <div class="toolbar">
@@ -274,14 +274,14 @@ const requestChange = () => flash('בקשת שינוי התאריך נשלחה �
             <span role="cell" class="num" :style="{ display: 'flex', alignItems: 'center', gap: '6px', color: errsOf(r).phone ? '#FF1D47' : 'inherit' }" :title="errsOf(r).phone"><svg v-if="errsOf(r).phone" width="14" height="14" viewBox="0 0 24 24" fill="#FF1D47" aria-label="שגיאה"><path d="M12 3l10 18H2z" /></svg><span dir="ltr">{{ r.phone || 'חסר' }}</span></span>
             <span role="cell" style="min-width: 0">
               <span v-if="!r.dq" class="ell" style="display: block; color: #6D6E8D" :title="r.note">{{ r.note }}</span>
-              <span v-else class="chip chip-none" :title="dqTitle(r)"><Icon name="ban" :size="12" :sw="2.4" />נפסל ע״י האוניברסיטה</span>
+              <span v-else class="chip chip-none" :title="dqTitle(r)"><Icon name="ban" :size="12" :sw="2.4" />הוצא מהזכאות ע״י האוניברסיטה</span>
             </span>
             <span role="cell" style="display: flex; justify-content: flex-end">
               <template v-if="!r.dq">
                 <button class="icon-btn" aria-label="עריכת תלמיד" @click="startEdit(r)"><Icon name="edit" :size="17" /></button>
                 <button class="icon-btn is-danger" aria-label="מחיקת תלמיד" @click="del(r)"><Icon name="trash" :size="17" /></button>
               </template>
-              <span v-else style="width: 72px; display: inline-flex; justify-content: center; color: #ACACBE" role="img" aria-label="נפסל ע״י האוניברסיטה, לא ניתן לערוך" title="נפסל ע״י האוניברסיטה, לא ניתן לערוך"><Icon name="lock" :size="17" /></span>
+              <span v-else style="width: 72px; display: inline-flex; justify-content: center; color: #ACACBE" role="img" aria-label="הוצא מהזכאות ע״י האוניברסיטה, לא ניתן לערוך" title="הוצא מהזכאות ע״י האוניברסיטה, לא ניתן לערוך"><Icon name="lock" :size="17" /></span>
             </span>
           </div>
         </template>
@@ -309,9 +309,9 @@ const requestChange = () => flash('בקשת שינוי התאריך נשלחה �
           <div class="card-h"><h2 id="cal-t" class="card-t">בחירת תאריכי הגעה לקמפוס</h2></div>
           <div style="padding: 18px 24px 22px; display: flex; flex-direction: column; gap: 16px">
             <div style="display: flex; gap: 10px">
-              <button v-for="g in (['bog', 'tz'] as const)" :key="g" class="grp-tab" :aria-pressed="group === g" @click="group = g"><span style="font-size: 15px; font-weight: 700">{{ g === 'bog' ? 'בוגרים · יב' : 'צעירים · יא' }}</span><span class="num" style="font-size: 13px; color: #6D6E8D">נבחרו {{ sc.dates[g].length }} מתוך 4</span></button>
+              <button v-for="g in (['bog', 'tz'] as const)" :key="g" class="grp-tab" :aria-pressed="group === g" @click="group = g"><span style="font-size: 15px; font-weight: 700">{{ GROUP_LABEL[g] }}</span><span class="num" style="font-size: 13px; color: #6D6E8D">נבחרו {{ sc.dates[g].length }} מתוך {{ inst.maxDates[g] }}</span></button>
             </div>
-            <Calendar v-model:mi="mi" :picked="sc.dates[group]" :max="4" @toggle="toggleDate" />
+            <Calendar v-model:mi="mi" :picked="sc.dates[group]" :max="inst.maxDates[group]" @toggle="toggleDate" />
             <div style="display: flex; flex-wrap: wrap; gap: 16px; font-size: 12.5px; color: #6D6E8D; padding-top: 4px; border-top: 1px solid #EAEDEF">
               <span style="display: inline-flex; align-items: center; gap: 6px; padding-top: 10px"><span class="legend-dot" style="border-radius: 3px; background: #5D87FF"></span>נבחר</span>
               <span style="display: inline-flex; align-items: center; gap: 6px; padding-top: 10px"><span class="legend-dot" style="width: 6px; height: 6px; background: #FF8D28"></span>מכסה מוגבלת</span>
@@ -325,7 +325,7 @@ const requestChange = () => flash('בקשת שינוי התאריך נשלחה �
             <div class="card-h"><h2 id="sum-t" class="card-t">התאריכים שנבחרו</h2><span style="font-size: 13px; color: #6D6E8D">1–4 תאריכים לכל קבוצה, מומלץ 3–4</span></div>
             <div style="padding: 16px 24px 20px; display: flex; flex-direction: column; gap: 16px">
               <div v-for="(g, k) in (['bog', 'tz'] as const)" :key="g" :style="'display: flex; flex-direction: column; gap: 8px' + (k ? '; padding-top: 14px; border-top: 1px solid #EAEDEF' : '')">
-                <span style="font-size: 14px; font-weight: 600">{{ g === 'bog' ? 'בוגרים · יב' : 'צעירים · יא' }} <span class="num" style="font-weight: 400; color: #6D6E8D">({{ g === 'bog' ? bogN : tzN }} תלמידים)</span></span>
+                <span style="font-size: 14px; font-weight: 600">{{ GROUP_LABEL[g] }} <span class="num" style="font-weight: 400; color: #6D6E8D">({{ g === 'bog' ? bogN : tzN }} תלמידים)</span></span>
                 <div class="dates-wrap">
                   <DateChip v-for="d in sortedDates(g)" :key="d" :d="d" :by="byOf(g, d)" show-by removable @remove="removeDate(g, d)" />
                   <span v-if="!sc.dates[g].length" style="font-size: 13.5px; color: #ACACBE">טרם נבחרו תאריכים</span>
@@ -373,7 +373,7 @@ const requestChange = () => flash('בקשת שינוי התאריך נשלחה �
         </div>
         <div v-if="dqN" class="banner banner-office" role="status">
           <Icon name="ban" :size="20" :sw="1.9" style="color: #AF52DE; flex-shrink: 0; margin-top: 1px" />
-          <span style="flex: 1">{{ dqN === 1 ? 'תלמיד אחד נפסל ע״י האוניברסיטה ולא יוזמן.' : dqN + ' תלמידים נפסלו ע״י האוניברסיטה ולא יוזמנו.' }}</span>
+          <span style="flex: 1">{{ dqN === 1 ? 'תלמיד אחד הוצא מהזכאות ע״י האוניברסיטה ולא יוזמן.' : dqN + ' תלמידים הוצאו מהזכאות ע״י האוניברסיטה ולא יוזמנו.' }}</span>
           <button class="link-btn" @click="openStudents">צפייה</button>
         </div>
       </div>
@@ -407,10 +407,10 @@ const requestChange = () => flash('בקשת שינוי התאריך נשלחה �
           <div class="card-h"><h2 id="ms-t" class="card-t">תלמידים</h2><button class="btn btn-ghost btn-sm" @click="openStudents"><Icon name="edit" :size="15" />עריכת הרשימה</button></div>
           <div style="padding: 16px 24px 20px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px">
             <div style="display: flex; flex-direction: column; gap: 2px"><span class="lbl">סה״כ פעילים</span><strong class="num" style="font-size: 24px">{{ bogN + tzN }}</strong></div>
-            <div style="display: flex; flex-direction: column; gap: 2px"><span class="lbl">בוגרים · יב</span><strong class="num" style="font-size: 24px">{{ bogN }}</strong></div>
-            <div style="display: flex; flex-direction: column; gap: 2px"><span class="lbl">צעירים · יא</span><strong class="num" style="font-size: 24px">{{ tzN }}</strong></div>
+            <div style="display: flex; flex-direction: column; gap: 2px"><span class="lbl">בוגרים</span><strong class="num" style="font-size: 24px">{{ bogN }}</strong></div>
+            <div style="display: flex; flex-direction: column; gap: 2px"><span class="lbl">צעירים</span><strong class="num" style="font-size: 24px">{{ tzN }}</strong></div>
           </div>
-          <div v-if="dqN" style="padding: 0 24px 18px; font-size: 13px; color: #AF52DE">+ {{ dqN }} שנפסלו ע״י האוניברסיטה</div>
+          <div v-if="dqN" style="padding: 0 24px 18px; font-size: 13px; color: #AF52DE">+ {{ dqN }} שהוצאו מהזכאות ע״י האוניברסיטה</div>
         </section>
 
         <section class="card" aria-labelledby="md-t">

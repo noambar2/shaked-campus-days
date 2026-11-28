@@ -22,14 +22,28 @@ import { GROUP_CLS, specialMap } from './dates'
  *   4. Stop when no open date can take anyone. Whoever is left goes on the waitlist.
  */
 
-export type CollectReason = 'not-done' | 'no-dates' | 'all-blocked' | 'no-room'
+export type CollectReason = 'no-dates' | 'all-blocked' | 'no-room'
 
 export const REASON_LABEL: Record<CollectReason, string> = {
-  'not-done': 'המוסד לא סיים את הרישום',
   'no-dates': 'לא נבחרו תאריכים',
   'all-blocked': 'כל התאריכים שנבחרו חסומים',
-  'no-room': 'אין מקום בתאריכים שנבחרו',
+  'no-room': 'אין מקום בתאריכים שנבחרו — המכסה כבר נוצלה ע״י מוסדות אחרים',
 }
+
+/** Short form for chips. */
+export const REASON_SHORT: Record<CollectReason, string> = {
+  'no-dates': 'לא נבחרו תאריכים',
+  'all-blocked': 'התאריכים חסומים',
+  'no-room': 'אין מקום בתאריכים',
+}
+
+/** A day under this share of its quota counts as low usage. */
+export const LOW_USE_PCT = 50
+export const usePct = (d: { total: number; capacity: number }) => Math.round((d.total * 100) / d.capacity)
+/** Distinct dates an institution was placed on (both groups). */
+export const instDates = (r: PlacementResult, id: string) => [...new Set((['bog', 'tz'] as Group[]).flatMap(g => (r.byInst[id]?.[g] ?? []).map(p => p.d)))].sort()
+/** Split = the same group type (בוגרים or צעירים) placed on more than one date; בוגרים and צעירים on different dates is expected. */
+export const isSplit = (r: PlacementResult, id: string) => (['bog', 'tz'] as Group[]).some(g => (r.byInst[id]?.[g]?.length ?? 0) > 1)
 
 export interface UnitAssignment {
   inst: string
@@ -71,24 +85,26 @@ interface Unit {
 }
 
 /** Stable fingerprint of everything the algorithm reads, to tell when results are stale. */
-export function placementSignature(insts: Inst[], students: Student[], specials: Special[], quota: number) {
+export function placementSignature(insts: Inst[], students: Student[], specials: Special[], quota: number, over: number) {
   return JSON.stringify({
     q: quota,
+    o: over,
     sp: specials.map(s => [s.d, s.quota]).sort(),
     i: insts.map(i => [i.id, i.part, i.status, i.dates.bog.map(x => x.d).sort(), i.dates.tz.map(x => x.d).sort()]),
     s: students.map(s => [s.key, s.inst, s.cls, !!s.dq]),
   })
 }
 
-export function runPlacement(insts: Inst[], students: Student[], specials: Special[], quota: number, runAt: string): PlacementResult {
+/** `over` = % the default daily quota may be exceeded, only to keep a school group whole on one date. */
+export function runPlacement(insts: Inst[], students: Student[], specials: Special[], quota: number, over: number, runAt: string): PlacementResult {
   const sp = specialMap(specials)
   const capOf = (d: string) => (sp[d] ? sp[d].quota : quota)
   const order = (a: Student, b: Student) => +a.num - +b.num || a.ln.localeCompare(b.ln, 'he') || a.fn.localeCompare(b.fn, 'he')
 
-  // 1. build units
+  // 1. build units; institutions that haven't finished registering stay out of the placement entirely
   const units: Unit[] = []
   insts
-    .filter(i => i.part)
+    .filter(i => i.part && i.status === 'done')
     .forEach(i => {
       ;(['bog', 'tz'] as Group[]).forEach(g => {
         const list = students.filter(s => s.inst === i.id && !s.dq && s.cls === GROUP_CLS[g]).sort(order)
@@ -96,8 +112,7 @@ export function runPlacement(insts: Inst[], students: Student[], specials: Speci
         const picked = Array.from(new Set(i.dates[g].map(x => x.d)))
         const usable = picked.filter(d => capOf(d) > 0)
         let reason: CollectReason | null = null
-        if (i.status !== 'done') reason = 'not-done'
-        else if (!picked.length) reason = 'no-dates'
+        if (!picked.length) reason = 'no-dates'
         else if (!usable.length) reason = 'all-blocked'
         units.push({ inst: i.id, group: g, remaining: list, dates: reason ? [] : usable, reason })
       })
@@ -134,6 +149,9 @@ export function runPlacement(insts: Inst[], students: Student[], specials: Speci
     const d = pick.d
     used.add(d)
     let left = capOf(d)
+    // Special (limited) days are an explicit cap, so the tolerance applies only to regular days.
+    const extra = sp[d] ? 0 : Math.floor((capOf(d) * over) / 100)
+    const fitsWhole = (u: Unit) => u.remaining.length <= left + extra
     const alts = (u: Unit) => u.dates.filter(x => !used.has(x)).length
     const queue = cands.get(d)!.slice().sort((a, b) => alts(a) - alts(b) || b.remaining.length - a.remaining.length)
     const day: DayResult = { d, capacity: capOf(d), limited: !!sp[d], units: [], total: 0 }
@@ -144,11 +162,11 @@ export function runPlacement(insts: Inst[], students: Student[], specials: Speci
       day.total += got.length
       left -= got.length
     }
-    // units with no other date left come first, even if only part of them fits
-    queue.forEach(u => { if (!alts(u) && left > 0) take(u, Math.min(left, u.remaining.length)) })
-    // then whole units that fit, then split one to use up the leftover seats
+    // units with no other date left come first: whole if the tolerance allows, otherwise as many as fit
+    queue.forEach(u => { if (!alts(u) && left > 0) take(u, fitsWhole(u) ? u.remaining.length : Math.min(left, u.remaining.length)) })
+    // then whole units that fit, then the next unit: whole within the tolerance, or split to use up the seats
     queue.forEach(u => { if (u.remaining.length && u.remaining.length <= left) take(u, u.remaining.length) })
-    queue.forEach(u => { if (left > 0 && u.remaining.length) take(u, Math.min(left, u.remaining.length)) })
+    queue.forEach(u => { if (left > 0 && u.remaining.length) take(u, fitsWhole(u) ? u.remaining.length : Math.min(left, u.remaining.length)) })
     if (day.total) days.push(day)
   }
 
@@ -168,7 +186,7 @@ export function runPlacement(insts: Inst[], students: Student[], specials: Speci
 
   return {
     runAt,
-    signature: placementSignature(insts, students, specials, quota),
+    signature: placementSignature(insts, students, specials, quota, over),
     days,
     collected,
     placedCount,
